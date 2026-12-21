@@ -26,7 +26,7 @@ jobs:
       - name: Compile, lint and run unit tests
         shell: bash
         run: |
-          ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :fixture:assembleDebug --console=plain 2>&1 | tee "$RUNNER_TEMP/gradle.log" || {
+          ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :fixture:assembleDebug --continue --console=plain 2>&1 | tee "$RUNNER_TEMP/gradle.log" || {
             details=$(grep -v '^> Task' "$RUNNER_TEMP/gradle.log" | tail -90)
             echo "::error::${details//$'\n'/%0A}"
             exit 1
