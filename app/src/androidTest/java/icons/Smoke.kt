@@ -49,9 +49,20 @@ class Smoke {
         tap("Add to home screen")
         val accept = By.text(java.util.regex.Pattern.compile("(?i)add( automatically| to home screen)?"))
         requireNotNull(device.wait(Until.findObject(accept),10000)).click()
+        ui.waitUntil(15000) { manager.pinnedShortcuts.any { it.shortLabel.toString() == "Ocean" } }
         device.waitForIdle()
         device.pressHome()
-        requireNotNull(device.wait(Until.findObject(By.text("Ocean")),10000)).click()
+        val label = By.text("Ocean")
+        var icon = device.wait(Until.findObject(label),3000)
+        // Launcher3 reserves its first page and places new pins on a later page.
+        for (page in 1..3) {
+            if (icon != null) break
+            val y = device.displayHeight / 2
+            device.swipe(device.displayWidth*4/5,y,device.displayWidth/5,y,24)
+            device.waitForIdle()
+            icon = device.wait(Until.findObject(label),2500)
+        }
+        requireNotNull(icon) { "Pinned shortcut missing from home pages" }.click()
         assertTrue(device.wait(Until.hasObject(By.text(id.className)),10000))
     }
 
