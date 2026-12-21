@@ -27,9 +27,8 @@ jobs:
         shell: bash
         run: |
           ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :fixture:assembleDebug --console=plain 2>&1 | tee "$RUNNER_TEMP/gradle.log" || {
-            tail -100 "$RUNNER_TEMP/gradle.log" | grep -E 'e: |error|^>|^ |^Execution|^Could|^FAILURE|^Script' | head -40 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
+            details=$(grep -v '^> Task' "$RUNNER_TEMP/gradle.log" | tail -90)
+            echo "::error::${details//$'\n'/%0A}"
             exit 1
           }
       - run: sudo chmod 666 /dev/kvm
@@ -42,6 +41,10 @@ jobs:
           script: |
             adb install fixture/build/outputs/apk/debug/fixture-debug.apk
             ./gradlew :app:connectedDebugAndroidTest
+      - name: Report instrumentation failures
+        if: failure()
+        run: |
+          find app/build/outputs/androidTest-results -name '*.xml' -exec grep -A8 '<failure' {} + | head -40 | while IFS= read -r line; do echo "::error::$line"; done
       - if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:

@@ -20,10 +20,10 @@ class Smoke {
         assertEquals(2,c.targets(id.packageName).size)
         assertFalse(c.available(ComponentName("fixture.chroma","missing")))
         try {
-            device.executeShellCommand("pm disable-user --user 0 fixture.chroma/.Beta")
+            device.executeShellCommand("pm disable-user --user 0 fixture.chroma")
             assertFalse(c.available(id))
         } finally {
-            device.executeShellCommand("pm enable --user 0 fixture.chroma/.Beta")
+            device.executeShellCommand("pm enable --user 0 fixture.chroma")
         }
         assertTrue(c.available(id))
         ui.activityRule.scenario.recreate()
