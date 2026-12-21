@@ -23,7 +23,15 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
-      - run: ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :fixture:assembleDebug
+      - name: Compile, lint and run unit tests
+        shell: bash
+        run: |
+          ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :fixture:assembleDebug --console=plain 2>&1 | tee "$RUNNER_TEMP/gradle.log" || {
+            tail -100 "$RUNNER_TEMP/gradle.log" | grep -E 'e: |error|^>|^ |^Execution|^Could|^FAILURE|^Script' | head -40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          }
       - run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:

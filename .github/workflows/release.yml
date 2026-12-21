@@ -1,0 +1,125 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version tag such as v0.1.0
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ inputs.version || github.ref_name }}
+  cancel-in-progress: false
+env:
+  TAG: ${{ inputs.version || github.ref_name }}
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          set -eu
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            test "$GITHUB_REF" = refs/heads/main
+          fi
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            test "$(git rev-list -1 "$TAG")" = "$GITHUB_SHA"
+          fi
+          grep -Fq "versionName = \"${TAG#v}\"" app/build.gradle.kts
+  validate:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+  assemble:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
+        with:
+          cache-read-only: true
+      - run: ./gradlew :app:assembleRelease
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: unsigned-input
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+  sign:
+    needs: assemble
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: unsigned-input
+      - run: sdkmanager 'build-tools;36.0.0'
+      - name: Sign with persistent key
+        env:
+          KEY_DATA: ${{ secrets.CHROMA_KEYSTORE }}
+          PASS: ${{ secrets.CHROMA_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          test -n "$PASS" && test -n "$KEY_DATA" || exit 1
+          printf %s "$KEY_DATA" | base64 --decode > "$key"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$key" --ks-key-alias chroma --ks-pass env:PASS --key-pass env:PASS --out "Chroma-Icons-$TAG.apk" app-release-unsigned.apk
+      - id: verify
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          apk="Chroma-Icons-$TAG.apk"
+          apksigner verify --verbose --print-certs "$apk"
+          zipalign -c 4 "$apk"
+          test "$(apkanalyzer manifest application-id "$apk")" = io.github.stankhodak.chromaicons
+          test "$(apkanalyzer manifest version-name "$apk")" = "${TAG#v}"
+          test "$(apkanalyzer manifest min-sdk "$apk")" = 26
+          test "$(apkanalyzer manifest target-sdk "$apk")" = 36
+          test "$(apkanalyzer manifest debuggable "$apk")" = false
+          sha256sum "$apk" > "$apk.sha256"
+          echo "digest=$(cut -d' ' -f1 "$apk.sha256")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: verified
+          path: |
+            Chroma-Icons-*.apk
+            Chroma-Icons-*.apk.sha256
+          if-no-files-found: error
+  publish:
+    needs: sign
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: verified
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.sign.outputs.digest }}
+        run: |
+          set -euo pipefail
+          apk="Chroma-Icons-$TAG.apk"
+          test "$(sha256sum "$apk" | cut -d' ' -f1)" = "$DIGEST"
+          sha256sum -c "$apk.sha256"
+          gh release create "$TAG" "$apk" "$apk.sha256" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Chroma Icons $TAG" --notes "Android 8+. SHA-256 $DIGEST. Launcher behaviour varies. Samsung hardware validation pending."
