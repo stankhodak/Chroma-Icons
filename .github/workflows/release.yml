@@ -70,7 +70,13 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: unsigned-input
-      - run: sdkmanager 'build-tools;36.0.0'
+      - name: Locate Android SDK tools
+        run: |
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          if [[ ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
+            "$tools/sdkmanager" 'build-tools;36.0.0'
+          fi
+          test -x "$tools/apkanalyzer"
       - name: Sign with persistent key
         env:
           KEY_DATA: ${{ secrets.CHROMA_KEYSTORE }}
@@ -80,7 +86,10 @@ jobs:
           umask 077
           key=$(mktemp)
           trap 'rm -f "$key"' EXIT
-          test -n "$PASS" && test -n "$KEY_DATA" || exit 1
+          if [[ -z "$PASS" || -z "$KEY_DATA" ]]; then
+            echo "::error::Configure CHROMA_PASSWORD and CHROMA_KEYSTORE in repository Actions secrets"
+            exit 1
+          fi
           printf %s "$KEY_DATA" | base64 --decode > "$key"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$key" --ks-key-alias chroma --ks-pass env:PASS --key-pass env:PASS --out "Chroma-Icons-$TAG.apk" app-release-unsigned.apk
       - id: verify

@@ -37,13 +37,36 @@ gh secret set CHROMA_PASSWORD -R stankhodak/Chroma-Icons < password
 )
 ```
 
+### Windows PowerShell alternative
+
+Use this **instead of** the Bash generation commands. Install a JDK (for example Temurin 17) and GitHub CLI, restart PowerShell and sign in with `gh auth login` if needed.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+Get-Command keytool, gh | Out-Null
+$folder = Join-Path $HOME 'chroma-signing'
+New-Item -ItemType Directory -Path $folder | Out-Null
+Set-Location $folder
+$bytes = New-Object byte[] 32
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$rng.Dispose()
+[IO.File]::WriteAllText("$PWD\password", [Convert]::ToBase64String($bytes))
+keytool -genkeypair -storetype PKCS12 -keystore chroma.p12 -alias chroma -keyalg RSA -keysize 4096 -validity 15000 -dname "CN=Chroma Icons" -storepass:file password -keypass:file password
+if ($LASTEXITCODE -ne 0) { throw 'Key generation failed' }
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\chroma.p12")) | gh secret set CHROMA_KEYSTORE -R stankhodak/Chroma-Icons
+[IO.File]::ReadAllText("$PWD\password") | gh secret set CHROMA_PASSWORD -R stankhodak/Chroma-Icons
+```
+
+### Recovery and releases
+
 Keep the directory private on encrypted storage and copy both files to an encrypted offline drive. Base64 is not encryption. To recover, restore the directory, enter it and repeat only the last two upload commands. Never regenerate the key for updates. GitHub secrets cannot be retrieved as backups. Restrict changes to main, tags and workflows to trusted maintainers.
 
 For each update increment versionCode and versionName in app/build.gradle.kts. After merging to main, dispatch [Release](../../actions/workflows/release.yml) from main with the matching tag (e.g. `v0.1.0`) or push that tag on a main commit. It reuses validation, assembles release, signs on a separate runner, checks the signature, alignment, package, SDK levels, version and debuggable flag, then verifies the digest again before publishing the APK and checksum. Only publication has contents write access.
 
 ## Test status and Samsung checklist
 
-See [Actions](../../actions) for execution results. No Samsung device test has been performed.
+[Validation for v0.1.0](https://github.com/stankhodak/Chroma-Icons/actions/runs/50801287226) passed compilation, debug lint, JVM tests and the Android 14 (API 34) emulator step. The fixture test covers disabled and missing targets, search, editing, recreation, reset, saved colours, pinning and opening the selected alias. Launcher3 can place a shortcut on another page. No Samsung device test has been performed.
 
 - On the S24 Ultra with Android 17 and One UI Home, try a legacy and an adaptive icon with themed icons on and off.
 - Rotate, switch light/dark mode, reopen the editor and verify the saved colour and label.
