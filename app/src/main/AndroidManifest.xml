@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
+ <application android:allowBackup="false" android:label="Chroma Icons" android:icon="@drawable/chroma" android:theme="@android:style/Theme.Material.NoActionBar">
+  <activity android:name="icons.Main" android:exported="true">
+   <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+  </activity>
+  <activity android:name="icons.Open" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:theme="@android:style/Theme.NoDisplay"/>
+  <receiver android:name="icons.Pinned" android:exported="false"/>
+ </application>
+</manifest>

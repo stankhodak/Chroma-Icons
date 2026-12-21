@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <application android:theme="@android:style/Theme.Material.Light.NoActionBar">
+  <activity android:name=".Target" android:label="Chroma Alpha" android:exported="true">
+   <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+  </activity>
+  <activity-alias android:name=".Beta" android:targetActivity=".Target" android:label="Chroma Beta" android:exported="true">
+   <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+  </activity-alias>
+ </application>
+</manifest>
