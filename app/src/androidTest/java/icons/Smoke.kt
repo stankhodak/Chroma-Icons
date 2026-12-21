@@ -47,7 +47,7 @@ class Smoke {
         val manager = requireNotNull(c.getSystemService(ShortcutManager::class.java))
         Assume.assumeTrue("Launcher lacks pinning",manager.isRequestPinShortcutSupported)
         tap("Add to home screen")
-        val accept = By.text(java.util.regex.Pattern.compile("(?i)add( automatically| to home screen)?"))
+        val accept = By.pkg("com.android.launcher3").text(java.util.regex.Pattern.compile("(?i)add( automatically| to home screen)?"))
         requireNotNull(device.wait(Until.findObject(accept),10000)).click()
         ui.waitUntil(15000) { manager.pinnedShortcuts.any { it.shortLabel.toString() == "Ocean" } }
         device.waitForIdle()
