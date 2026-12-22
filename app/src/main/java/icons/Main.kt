@@ -67,14 +67,15 @@ fun Catalog(apps: List<Target>, query: String, search: (String)->Unit, pick: (Ta
         keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
         keyboardActions=KeyboardActions(onSearch={focus.clearFocus()}))
     val results = apps.filter { it.name.contains(query.trim(),true) }
+    val repeated = remember(apps) { apps.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys }
     if (results.isEmpty()) Text("No matching apps",Modifier.padding(24.dp))
     LazyColumn(Modifier.padding(top=10.dp)) {
         items(results,key={it.id.flattenToString()}) { target ->
             val image by produceState<ImageBitmap?>(null,target) {
-                value = withContext(Dispatchers.Default) { target.art(context,112).preview(context).asImageBitmap() }
+                value = withContext(Dispatchers.Default) { target.source(context,112).art.preview(context).asImageBitmap() }
             }
             ListItem(headlineContent={Text(target.name)}, supportingContent={
-                Text(target.id.shortClassName.takeIf { apps.count { a -> a.name == target.name } > 1 }
+                Text(target.id.shortClassName.takeIf { target.name in repeated }
                     ?: target.id.packageName,maxLines=1)
             },leadingContent={ Box(Modifier.size(48.dp)) { image?.let { Image(it,null,Modifier.fillMaxSize()) } } },
                 modifier=Modifier.clickable { pick(target) })
@@ -85,6 +86,15 @@ fun Catalog(apps: List<Target>, query: String, search: (String)->Unit, pick: (Ta
 @Composable
 fun Editor(target: Target, store: Store) {
     val context = LocalContext.current
+    val source by produceState<Source?>(null,target) {
+        value = withContext(Dispatchers.Default) { target.source(context,288).also { it.grey } }
+    }
+    source?.let { Editor(target,store,it) } ?: CircularProgressIndicator()
+}
+
+@Composable
+private fun Editor(target: Target, store: Store, source: Source) {
+    val context = LocalContext.current
     val key = target.id.flattenToString()
     var draft by remember(key) { mutableStateOf(store.read(key,target.name)) }
     val e = draft.edit
@@ -94,8 +104,7 @@ fun Editor(target: Target, store: Store) {
     val scope = rememberCoroutineScope()
     fun update(next: Draft) { draft=next; store.save(key,next); message="" }
     fun change(edit: Edit) = update(draft.copy(edit=edit))
-    val source = remember(target) { target.art(context,288) }
-    val original = remember(source) { source.preview(context).asImageBitmap() }
+    val original = remember(source) { source.art.preview(context).asImageBitmap() }
     val output by produceState<Pair<Edit,Art>?>(null,source,e) {
         value = withContext(Dispatchers.Default) { e to source.applyEdit(e) }
     }
@@ -120,7 +129,13 @@ fun Editor(target: Target, store: Store) {
             Spacer(Modifier.weight(1f))
             TextButton({change(Edit())}) { Text("Reset") }
         }
+        if (e.tint && source.layered) Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            FilterChip(!e.background,{change(e.copy(background=false))},{Text("Logo")})
+            FilterChip(e.background,{change(e.copy(background=true))},{Text("Background")})
+        }
         if (!e.tint) {
+            if (source.grey) Text("This icon has little colour, so Hue may not change it. Try Tint.",
+                style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Control("Hue",e.hue,-180..180,"°") { change(e.copy(hue=it)) }
             Control("Saturation",e.saturation,-100..100,"%") { change(e.copy(saturation=it)) }
             Control("Brightness",e.brightness,-100..100,"%") { change(e.copy(brightness=it)) }

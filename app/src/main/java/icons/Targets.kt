@@ -9,7 +9,10 @@ import android.os.Bundle
 import android.widget.Toast
 import java.util.UUID
 
-data class Target(val id: ComponentName, val name: String, val info: ActivityInfo)
+/** Equal while the app's code path is unchanged, so icons reload only after an install or update. */
+data class Target(val id: ComponentName, val name: String, val path: String?) {
+    lateinit var info: ActivityInfo
+}
 
 fun Context.targets(pkg: String? = null): List<Target> {
     val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg)
@@ -17,7 +20,8 @@ fun Context.targets(pkg: String? = null): List<Target> {
         val a = it.activityInfo
         if (!a.exported || !a.enabled || !a.applicationInfo.enabled || a.packageName == packageName ||
             (a.permission != null && checkSelfPermission(a.permission) != PackageManager.PERMISSION_GRANTED)) null
-        else Target(ComponentName(a.packageName, a.name), it.loadLabel(packageManager).toString(), a)
+        else Target(ComponentName(a.packageName, a.name), it.loadLabel(packageManager).toString(),
+            a.applicationInfo.sourceDir).apply { info = a }
     }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
 }
 
@@ -31,34 +35,53 @@ private fun Drawable.render(size: Int) = Bitmap.createBitmap(size,size,Bitmap.Co
     draw(Canvas(it))
 }
 
+private fun Bitmap.pixels() = IntArray(width*height).also { getPixels(it,0,width,0,0,width,height) }
+
+private fun IntArray.bitmap(n: Int) = Bitmap.createBitmap(this,n,n,Bitmap.Config.ARGB_8888)
+
+/** An icon ready to preview or pin. Adaptive bitmaps keep their full bleed. */
 data class Art(val bitmap: Bitmap, val adaptive: Boolean) {
     fun preview(context: Context): Bitmap {
         if (!adaptive) return bitmap
         val layer = BitmapDrawable(context.resources, bitmap)
         return AdaptiveIconDrawable(null, layer).render(bitmap.width*2/3)
     }
+}
+
+/** An app's own icon. [layers] holds background then logo, only when they can be tinted apart. */
+class Source(val art: Art, private val layers: Pair<Bitmap,Bitmap>?) {
+    val layered get() = layers != null
+    private val whole by lazy { art.bitmap.pixels() }
+    val grey by lazy { isGrey(whole) }
+
     fun applyEdit(edit: Edit): Art {
-        val n = bitmap.width
-        val pixels = IntArray(n*n)
-        bitmap.getPixels(pixels,0,n,0,0,n,n)
-        for (i in pixels.indices) pixels[i] = edit.pixel(pixels[i])
-        return Art(Bitmap.createBitmap(pixels,n,n,Bitmap.Config.ARGB_8888),adaptive)
+        val n = art.bitmap.width
+        if (!edit.tint) return art.copy(bitmap=edit.flat(whole).bitmap(n))
+        val (back,logo) = layers ?: return art.copy(bitmap=edit.shaded(whole).bitmap(n))
+        fun Bitmap.tinted() = edit.flat(pixels()).bitmap(n)
+        return art.copy(bitmap=if (edit.background) stack(back.tinted(),logo) else stack(back,logo.tinted()))
     }
 }
 
-fun Target.art(c: Context, size: Int): Art {
+private fun stack(back: Bitmap, logo: Bitmap) = Bitmap.createBitmap(back.width,back.height,Bitmap.Config.ARGB_8888).also {
+    val canvas = Canvas(it)
+    canvas.drawBitmap(back,0f,0f,null)
+    canvas.drawBitmap(logo,0f,0f,null)
+}
+
+fun Target.source(c: Context, size: Int): Source {
     val icon = runCatching { info.loadIcon(c.packageManager) }.getOrNull()
         ?: c.packageManager.defaultActivityIcon
-    if (icon !is AdaptiveIconDrawable) return Art(icon.render(size),false)
+    if (icon !is AdaptiveIconDrawable) return Source(Art(icon.render(size),false),null)
     // Keep both layers' full bleed. Only the preview and launcher apply a mask.
     val n = size*3/2
-    val bitmap = Bitmap.createBitmap(n,n,Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    listOfNotNull(icon.background, icon.foreground).forEach {
-        it.setBounds(0,0,n,n)
-        it.draw(canvas)
+    fun layer(drawable: Drawable?) = Bitmap.createBitmap(n,n,Bitmap.Config.ARGB_8888).also {
+        drawable?.setBounds(0,0,n,n)
+        drawable?.draw(Canvas(it))
     }
-    return Art(bitmap,true)
+    val back = layer(icon.background)
+    val logo = layer(icon.foreground)
+    return Source(Art(stack(back,logo),true),(back to logo).takeIf { isLogo(logo.pixels(),n) })
 }
 
 const val MISSING = "App unavailable. Check that it’s installed and enabled."
