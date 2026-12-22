@@ -16,13 +16,13 @@ class Store(context: Context) {
     fun save(key: String, draft: Draft) {
         val json = with(draft.edit) {
             JSONObject().put("label",draft.label).put("h",hue).put("s",saturation)
-                .put("b",brightness).put("t",tint).put("hex",hex)
+                .put("b",brightness).put("t",tint).put("hex",hex).put("bg",background)
         }
         prefs.edit().putString(key,json.toString()).apply()
     }
     fun read(key: String, name: String): Draft {
         val json = JSONObject(prefs.getString(key,null) ?: return Draft(name))
         return Draft(json.getString("label"), Edit(json.getInt("h"),json.getInt("s"),
-            json.getInt("b"),json.getBoolean("t"),json.getString("hex")))
+            json.getInt("b"),json.getBoolean("t"),json.getString("hex"),json.optBoolean("bg")))
     }
 }
