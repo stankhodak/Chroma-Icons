@@ -87,7 +87,7 @@ For each update increment versionCode and versionName in app/build.gradle.kts. A
 
 ## Test status and Samsung checklist
 
-[Validation for v0.1.0](https://github.com/stankhodak/Chroma-Icons/actions/runs/50801287226) passed compilation, debug lint, JVM tests and the Android 14 (API 34) emulator step. The editor test covers disabled and missing targets, search, editing, recreation, reset, saved colours, pinning and opening the selected alias. Launcher3 can place a shortcut on another page. No Samsung device test has been performed.
+[Validate](../../actions/workflows/ci.yml) covers compilation, debug lint, JVM tests and an Android 14 (API 34) emulator. Icon tests cover tinting the logo, the background and one-piece icons. The editor test covers disabled and missing targets, search, editing, recreation, reset, saved colours, pinning and opening the selected alias. Launcher3 can place a shortcut on another page. No Samsung device test has been performed.
 
 - On the S24 Ultra with Android 17 and One UI Home, try a legacy and an adaptive icon with themed icons on and off.
 - Rotate, switch light/dark mode, reopen the editor and verify the saved colour and label.

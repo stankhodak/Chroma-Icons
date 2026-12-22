@@ -87,7 +87,7 @@ fun Catalog(apps: List<Target>, query: String, search: (String)->Unit, pick: (Ta
 fun Editor(target: Target, store: Store) {
     val context = LocalContext.current
     val source by produceState<Source?>(null,target) {
-        value = withContext(Dispatchers.Default) { target.source(context,288) }
+        value = withContext(Dispatchers.Default) { target.source(context,288).also { it.grey } }
     }
     source?.let { Editor(target,store,it) } ?: CircularProgressIndicator()
 }

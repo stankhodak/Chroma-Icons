@@ -51,8 +51,8 @@ data class Art(val bitmap: Bitmap, val adaptive: Boolean) {
 /** An app's own icon. [layers] holds background then logo, only when they can be tinted apart. */
 class Source(val art: Art, private val layers: Pair<Bitmap,Bitmap>?) {
     val layered get() = layers != null
-    private val whole = art.bitmap.pixels()
-    val grey = isGrey(whole)
+    private val whole by lazy { art.bitmap.pixels() }
+    val grey by lazy { isGrey(whole) }
 
     fun applyEdit(edit: Edit): Art {
         val n = art.bitmap.width
